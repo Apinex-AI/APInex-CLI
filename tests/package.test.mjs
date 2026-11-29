@@ -66,6 +66,10 @@ test('packed archive installs offline and its installed bin needs no login for v
     assert.ok(files.has(file), `Archive is missing ${file}`)
   }
   assert.ok([...files].every((file) => !file.startsWith('tests/') && !file.startsWith('.github/')))
+  assert.deepEqual([...files].filter((file) => file.startsWith('assets/')).sort(), [
+    'assets/apinex-mascot-animation.gif', 'assets/apinex-mascot.svg', 'assets/cli-demo.svg',
+    'assets/social-preview.png', 'assets/social-preview.svg',
+  ], 'Only approved production assets may enter the npm archive; local drafts and uploads stay private')
   const archive = join(packs, packed.filename)
   assert.ok(existsSync(archive))
   runNode([

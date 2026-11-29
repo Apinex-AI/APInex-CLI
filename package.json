@@ -20,7 +20,11 @@
   "files": [
     "bin",
     "src",
-    "assets",
+    "assets/apinex-mascot-animation.gif",
+    "assets/apinex-mascot.svg",
+    "assets/cli-demo.svg",
+    "assets/social-preview.png",
+    "assets/social-preview.svg",
     "README.md",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
