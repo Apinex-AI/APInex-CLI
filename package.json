@@ -33,7 +33,7 @@
   },
   "scripts": {
     "start": "node ./bin/apinex.mjs",
-    "test": "node --check ./bin/apinex.mjs && node --check ./src/index.mjs && node --check ./src/security.mjs && node --check ./src/policy.mjs && node --test ./tests/*.test.mjs"
+    "test": "node --check ./bin/apinex.mjs && node --check ./src/index.mjs && node --check ./src/security.mjs && node --check ./src/policy.mjs && node --test"
   },
   "keywords": [
     "apinex",
