@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { projectRoot, temporaryDirectory, testEnvironment } from './helpers.mjs'
 
 // npm.cmd requires a shell on Windows. Invoke npm's JS entrypoint with Node
@@ -88,10 +89,10 @@ test('packed archive installs offline and its installed bin needs no login for v
       }
     });
   `)
-  const version = runNode(['--import', preload, bin, '--version'], { cwd, env })
+  const version = runNode(['--import', pathToFileURL(preload).href, bin, '--version'], { cwd, env })
   assert.equal(version.trim(), `apinex v${manifest.version}`)
   for (const args of [['--help'], []]) {
-    const help = runNode(['--import', preload, bin, ...args], { cwd, env })
+    const help = runNode(['--import', pathToFileURL(preload).href, bin, ...args], { cwd, env })
     assert.match(help, /apinex login/)
     assert.match(help, /apinex subscriptions/)
   }

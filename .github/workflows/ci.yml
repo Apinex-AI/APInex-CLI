@@ -23,11 +23,11 @@ jobs:
       APINEX_NO_UPDATE_CHECK: '1'
       APINEX_NO_SESSION_SAVE: '1'
     steps:
-      # v4 supports both Node versions and all three hosted runner platforms.
-      - uses: actions/checkout@v4
+      # Action runtime is separate from the Node versions under test.
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
       # No dependencies or lockfile: npm ci is neither needed nor supported.
