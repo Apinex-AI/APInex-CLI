@@ -1,54 +1,102 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title description">
   <title id="title">APInex CLI — AI coding agent for your terminal</title>
-  <desc id="description">Dark teal APInex social card with the NEX pixel mascot and a minimal terminal UI illustration. This is artwork, not a recorded run or a test result.</desc>
-  <rect width="1280" height="640" fill="#071b20"/>
-  <rect x="0" y="0" width="1280" height="8" fill="#35dbc0"/>
-  <rect x="960" y="48" width="240" height="240" fill="#0b292e"/>
-  <rect x="1040" y="48" width="160" height="160" fill="#10343a"/>
-  <rect x="1120" y="48" width="80" height="80" fill="#164047"/>
-  <rect x="40" y="528" width="64" height="64" fill="#0e3035"/>
-  <rect x="104" y="560" width="32" height="32" fill="#164047"/>
+  <desc id="description">A warm ivory and midnight social card with a terminal illustration and the original terracotta APInex pixel mascot. Interface illustration, not a recorded run.</desc>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#181C30"/>
+      <stop offset="1" stop-color="#0C101C"/>
+    </linearGradient>
+    <radialGradient id="warmGlow">
+      <stop offset="0" stop-color="#D67E5C" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#D67E5C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="floorShadow">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="terminalShadow" x="-15%" y="-15%" width="130%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="640" fill="#F6F1E8"/>
+  <path d="M615 0H1280V640H615Z" fill="url(#night)"/>
+  <rect x="615" width="4" height="640" fill="#D67E5C"/>
+  <circle cx="1024" cy="445" r="246" fill="url(#warmGlow)"/>
+  <path d="M1110 0v46h46v46h46v46h78V0Z" fill="#252B43"/>
+  <path d="M1166 0v46h46v46h68V0Z" fill="#35384B"/>
+  <rect x="650" y="500" width="18" height="18" rx="3" fill="#D67E5C" opacity="0.55"/>
+  <rect x="675" y="525" width="10" height="10" rx="2" fill="#ECB84E" opacity="0.7"/>
 
-  <g transform="translate(72 72)">
-    <rect x="0" y="0" width="48" height="48" rx="10" fill="#12373c"/>
-    <path d="M12 14h6v6h6v6h6V14h6v22h-6v-6h-6v-6h-6v12h-6z" fill="#46e0c5"/>
+  <g transform="translate(60 54) scale(0.095)" fill="#B18E58" aria-label="APInex logo">
+    <path d="M0 0H88L205 130L160 176Z"/>
+    <path d="M370 0H462L294 169H261L247 191V197H295V214L106 404H14L163 253H195L214 231V223H167V205Z"/>
+    <path d="M317 228L475 404H388L271 275Z"/>
   </g>
-  <text x="138" y="104" font-family="sans-serif" font-size="23" font-weight="700" letter-spacing="3" fill="#9dd9d2">APINEX</text>
-  <text x="72" y="204" font-family="sans-serif" font-size="68" font-weight="700" letter-spacing="-2" fill="#effbf7">APInex CLI</text>
-  <text x="76" y="250" font-family="sans-serif" font-size="28" fill="#b9d8d5">AI coding agent for your terminal</text>
-  <text x="76" y="305" font-family="sans-serif" font-size="20" fill="#7faeaa">Inspect code. Make focused edits. Review the diff.</text>
+  <text x="120" y="80" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="3" fill="#343746">APINEX</text>
+  <text x="58" y="196" font-family="Arial, Helvetica, sans-serif" font-size="74" font-weight="700" letter-spacing="-3" fill="#191E2B">APInex CLI</text>
+  <rect x="62" y="222" width="52" height="5" rx="2.5" fill="#B85436"/>
+  <text x="60" y="286" font-family="Arial, Helvetica, sans-serif" font-size="36" font-weight="600" letter-spacing="-0.7" fill="#272C3B">AI coding agent</text>
+  <text x="60" y="331" font-family="Arial, Helvetica, sans-serif" font-size="36" font-weight="600" letter-spacing="-0.7" fill="#272C3B">for your terminal.</text>
+  <text x="62" y="388" font-family="Arial, Helvetica, sans-serif" font-size="21" fill="#505461">Explore code. Make focused edits.</text>
+  <text x="62" y="417" font-family="Arial, Helvetica, sans-serif" font-size="21" fill="#505461">Run your tests. Stay in the flow.</text>
 
-  <rect x="76" y="355" width="828" height="190" rx="14" fill="#0b2429" stroke="#225057" stroke-width="2"/>
-  <path d="M90 355h800a14 14 0 0 1 14 14v28H76v-28a14 14 0 0 1 14-14z" fill="#13343a"/>
-  <circle cx="100" cy="376" r="5" fill="#42716f"/>
-  <circle cx="118" cy="376" r="5" fill="#42716f"/>
-  <circle cx="136" cy="376" r="5" fill="#35dbc0"/>
-  <text x="163" y="382" font-family="monospace" font-size="14" fill="#a0c6c1">apinex / workspace</text>
-  <text x="100" y="434" font-family="monospace" font-size="19" fill="#50e4c9">&gt; Inspect this repo. Explain the test command.</text>
-  <text x="100" y="468" font-family="monospace" font-size="17" fill="#a0c6c1">read_file  ·  find_files  ·  grep_search</text>
-  <text x="100" y="515" font-family="monospace" font-size="16" fill="#effbf7">&gt;</text>
-  <rect x="124" y="500" width="10" height="19" fill="#35dbc0"/>
-  <text x="706" y="522" font-family="sans-serif" font-size="14" letter-spacing="1" fill="#7faeaa">UI ILLUSTRATION</text>
+  <rect x="60" y="470" width="495" height="66" rx="14" fill="#232735"/>
+  <text x="80" y="511" font-family="Menlo, Consolas, monospace" font-size="21" font-weight="600" fill="#F0B899">$</text>
+  <text x="107" y="511" font-family="Menlo, Consolas, monospace" font-size="20" fill="#FFFFFF">npm install -g apinex-cli</text>
+  <text x="62" y="586" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="600" fill="#3C414E">apinex.bond/cli</text>
+  <text x="555" y="586" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#505461">macOS · Linux · Windows</text>
 
-  <g transform="translate(952 310)" shape-rendering="crispEdges">
-    <rect x="64" y="0" width="16" height="16" fill="#46e0c5"/>
-    <rect x="48" y="16" width="48" height="16" fill="#46e0c5"/>
-    <rect x="64" y="32" width="16" height="16" fill="#46e0c5"/>
-    <rect x="48" y="64" width="96" height="16" fill="#46e0c5"/>
-    <rect x="32" y="80" width="128" height="16" fill="#46e0c5"/>
-    <rect x="16" y="96" width="160" height="96" fill="#46e0c5"/>
-    <rect x="0" y="128" width="16" height="48" fill="#249d8d"/>
-    <rect x="176" y="128" width="16" height="48" fill="#249d8d"/>
-    <rect x="32" y="192" width="128" height="16" fill="#249d8d"/>
-    <rect x="32" y="208" width="32" height="16" fill="#46e0c5"/>
-    <rect x="128" y="208" width="32" height="16" fill="#46e0c5"/>
-    <rect x="48" y="112" width="32" height="48" fill="#082027"/>
-    <rect x="112" y="112" width="32" height="48" fill="#082027"/>
-    <rect x="48" y="112" width="16" height="16" fill="#effbf7"/>
-    <rect x="112" y="112" width="16" height="16" fill="#effbf7"/>
-    <rect x="80" y="176" width="32" height="16" fill="#082027"/>
+  <g filter="url(#terminalShadow)">
+    <rect x="652" y="75" width="566" height="254" rx="18" fill="#121724" stroke="#53596C" stroke-width="1"/>
+    <path d="M670 75h530a18 18 0 0 1 18 18v31H652V93a18 18 0 0 1 18-18z" fill="#2A3042"/>
+    <circle cx="679" cy="100" r="5" fill="#EE8B80"/>
+    <circle cx="699" cy="100" r="5" fill="#E9C575"/>
+    <circle cx="719" cy="100" r="5" fill="#93C9AD"/>
+    <text x="754" y="105" font-family="Menlo, Consolas, monospace" font-size="15" fill="#E2E5F0">apinex / your-project</text>
+    <text x="679" y="169" font-family="Menlo, Consolas, monospace" font-size="21" fill="#F2B89B">$ apinex</text>
+    <text x="679" y="210" font-family="Menlo, Consolas, monospace" font-size="20" fill="#FFFFFF">› Find the bug. Add a test.</text>
+    <rect x="679" y="239" width="128" height="34" rx="8" fill="#343048"/>
+    <text x="743" y="261" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="15" fill="#EEE5FF">read_file</text>
+    <rect x="818" y="239" width="128" height="34" rx="8" fill="#3D2D26"/>
+    <text x="882" y="261" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="15" fill="#FFDAC5">edit_file</text>
+    <rect x="957" y="239" width="81" height="34" rx="8" fill="#233830"/>
+    <text x="997" y="261" text-anchor="middle" font-family="Menlo, Consolas, monospace" font-size="15" fill="#C5F2D9">bash</text>
+    <text x="1189" y="306" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="12" letter-spacing="1.4" fill="#C3C8D7">INTERFACE ILLUSTRATION</text>
   </g>
-  <text x="1048" y="575" text-anchor="middle" font-family="monospace" font-size="16" letter-spacing="5" fill="#7faeaa">NEX</text>
-  <text x="76" y="601" font-family="sans-serif" font-size="19" fill="#91bab5">apinex.bond</text>
-  <text x="1200" y="601" text-anchor="end" font-family="monospace" font-size="16" fill="#7faeaa">npm install -g apinex-cli</text>
+
+  <ellipse cx="1010" cy="556" rx="135" ry="26" fill="url(#floorShadow)"/>
+  <g transform="translate(866 326) scale(1.8)" shape-rendering="crispEdges">
+    <rect x="70" y="10" width="20" height="10" fill="#ECB84E"/>
+    <rect x="60" y="20" width="40" height="10" fill="#ECB84E"/>
+    <rect x="70" y="20" width="20" height="10" fill="#FFF09E"/>
+    <rect x="70" y="30" width="20" height="10" fill="#ECB84E"/>
+    <rect x="70" y="40" width="20" height="10" fill="#8E4931"/>
+    <rect x="40" y="50" width="80" height="10" fill="#D67E5C"/>
+    <rect x="30" y="60" width="10" height="10" fill="#D67E5C"/>
+    <rect x="40" y="60" width="20" height="10" fill="#F8C6A6"/>
+    <rect x="60" y="60" width="70" height="10" fill="#D67E5C"/>
+    <rect x="30" y="70" width="10" height="10" fill="#D67E5C"/>
+    <rect x="40" y="70" width="80" height="10" fill="#0F1018"/>
+    <rect x="120" y="70" width="10" height="10" fill="#D67E5C"/>
+    <rect x="10" y="90" width="20" height="20" fill="#8E4931"/>
+    <rect x="130" y="90" width="20" height="20" fill="#8E4931"/>
+    <rect x="30" y="80" width="10" height="30" fill="#D67E5C"/>
+    <rect x="40" y="80" width="80" height="20" fill="#0F1018"/>
+    <rect x="120" y="80" width="10" height="30" fill="#D67E5C"/>
+    <rect x="50" y="80" width="10" height="10" fill="#FFFFFF"/>
+    <rect x="60" y="80" width="10" height="10" fill="#7CF6FF"/>
+    <rect x="50" y="90" width="20" height="10" fill="#7CF6FF"/>
+    <rect x="90" y="80" width="10" height="10" fill="#FFFFFF"/>
+    <rect x="100" y="80" width="10" height="10" fill="#7CF6FF"/>
+    <rect x="90" y="90" width="20" height="10" fill="#7CF6FF"/>
+    <rect x="40" y="100" width="10" height="10" fill="#FF7AA2"/>
+    <rect x="50" y="100" width="20" height="10" fill="#0F1018"/>
+    <rect x="70" y="100" width="20" height="10" fill="#7CF6FF"/>
+    <rect x="90" y="100" width="20" height="10" fill="#0F1018"/>
+    <rect x="110" y="100" width="10" height="10" fill="#FF7AA2"/>
+    <rect x="30" y="110" width="100" height="10" fill="#D67E5C"/>
+    <rect x="40" y="120" width="80" height="10" fill="#8E4931"/>
+    <rect x="40" y="120" width="20" height="20" fill="#66301F"/>
+    <rect x="100" y="120" width="20" height="20" fill="#66301F"/>
+  </g>
 </svg>
