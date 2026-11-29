@@ -248,8 +248,20 @@ export function isSensitiveFile(filePath, workspaceRoot = process.cwd()) {
   return false
 }
 
+export function isSecretFile(filePath) {
+  if (!filePath || typeof filePath !== 'string') return false
+  const parts = filePath.replace(/\\/g, '/').toLowerCase().split('/')
+  const base = parts.at(-1)
+  if (parts.some((part) => ['.ssh', '.aws', '.azure', '.kube'].includes(part))) return true
+  if (/^\.env(?:\.|$)/.test(base)) return !/\.(example|sample|template)$/.test(base)
+  if (['.npmrc', '.pypirc', '.netrc', '_netrc', 'credentials.json', 'credentials', 'secrets.json', 'secrets.yaml', 'secrets.yml', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa'].includes(base)) return true
+  if (/\.(pem|key|p12|pfx|jks|keystore)$/.test(base)) return true
+  return false
+}
+
 /**
- * Returns true ONLY if command is strictly in a safe, read-only whitelist of commands.
+ * Returns true for commands allowed without a confirmation prompt.
+ * This is not a sandbox: test/build runners may execute arbitrary project code.
  * Returns false for any destructive command, or any command with redirects (>),
  * pipes (|), subshells ($(), ``), chaining (&&, ;, ||), or arbitrary network calls.
  *

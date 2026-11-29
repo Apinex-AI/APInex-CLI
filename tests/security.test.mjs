@@ -1,31 +1,41 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { join } from 'node:path'
-import {
-  writeFileSync,
-  unlinkSync,
-  mkdirSync,
-  rmdirSync,
-  symlinkSync,
-  chmodSync,
-  readFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
-import * as mod from '../src/index.mjs'
+import { basename, dirname, join } from 'node:path'
+import { writeFileSync, mkdirSync, symlinkSync, chmodSync, readFileSync, existsSync, lstatSync } from 'node:fs'
+import { guardOfflineTest, isolateEnvironment, temporaryDirectory } from './helpers.mjs'
 
-test('private sinkhole answers are replaced with public DNS', async () => {
-  assert.equal(mod.systemDnsIsUnusable(['10.10.34.34']), true)
+const { env } = isolateEnvironment({ after }, { APINEX_NO_SESSION_SAVE: '0' })
+guardOfflineTest({ after })
+const mod = await import('../src/index.mjs')
+const { serviceOrigins } = await import('../src/policy.mjs')
+
+test('system DNS classification identifies sinkholes without contacting a resolver', () => {
+  for (const addresses of [null, undefined, [], ['10.10.34.34'], ['127.0.0.1'], ['::1'], ['192.168.1.1', '10.0.0.1']]) {
+    assert.equal(mod.systemDnsIsUnusable(addresses), true)
+  }
   assert.equal(mod.systemDnsIsUnusable(['104.21.49.53']), false)
-  assert.equal(mod.systemDnsIsUnusable([]), true)
-  const dns = await import('node:dns')
-  const original = dns.promises.lookup
-  dns.promises.lookup = async () => [{ address: '10.10.34.34', family: 4 }]
-  try {
-    await mod.usePublicDnsIfNeeded('api.apinex.bond')
-    const res = await fetch('https://api.apinex.bond/api/cli/version', { signal: AbortSignal.timeout(10000) })
-    assert.equal(res.ok || res.status === 404, true)
-  } finally {
-    dns.promises.lookup = original
+  assert.equal(mod.systemDnsIsUnusable(['10.10.34.34', '104.21.49.53']), false)
+})
+
+test('service origins allow production defaults and explicit literal loopback fixtures only', async (t) => {
+  assert.deepEqual(serviceOrigins({}), { api: 'https://api.apinex.bond', site: 'https://apinex.bond' })
+  const loopback = 'http://127.0.0.1:32123'
+  assert.equal(serviceOrigins({ NODE_ENV: 'test', APINEX_API_URL: loopback, APINEX_TEST_CONFIG_DIR: env.XDG_CONFIG_HOME }).api, loopback)
+  for (const variable of ['APINEX_API_URL', 'APINEX_SITE_URL']) {
+    assert.throws(() => serviceOrigins({ [variable]: loopback }), /Custom APInex service origins are disabled/)
+    for (const origin of [
+      'https://example.com', 'http://localhost:32123', 'http://[::1]:32123',
+      'http://127.0.0.1', 'https://127.0.0.1:32123',
+      'http://user:password@127.0.0.1:32123', 'http://127.0.0.1:32123/api',
+      'http://127.0.0.1:32123/?token=dummy', 'http://127.0.0.1:32123/#fragment',
+      // URL parsing canonicalizes these aliases. The input still must be the
+      // explicit literal permitted by the test-only endpoint policy.
+      'http://127.1:32123', 'http://2130706433:32123', 'http://0x7f000001:32123',
+    ]) {
+      await t.test(`${variable} rejects ${origin}`, () => {
+        assert.throws(() => serviceOrigins({ NODE_ENV: 'test', [variable]: origin }), /service origin/i)
+      })
+    }
   }
 })
 
@@ -35,19 +45,18 @@ test('network errors keep the underlying cause code', () => {
   assert.equal(mod.describeNetworkError(err), 'fetch failed (ETIMEDOUT: connect ETIMEDOUT)')
   assert.equal(mod.describeNetworkError(new Error('HTTP 401')), 'HTTP 401')
 })
-import * as security from '../src/security.mjs'
 
 test('Security Audit Fixes Validation', async (t) => {
-  await t.test('1. resolveSafePath blocks directory traversal, symlink escapes, .git internals, and ADS', () => {
+  await t.test('1. resolveSafePath blocks directory traversal, symlink escapes, .git internals, and ADS', (t) => {
     // Normal project-relative files resolve safely within workspace root
     const safePkg = mod.resolveSafePath('package.json')
     assert.ok(safePkg.endsWith('package.json'))
 
     const safeUtils = mod.resolveSafePath('src/utils.js')
-    assert.ok(safeUtils.endsWith('src/utils.js'))
+    assert.ok(safeUtils.endsWith(join('src', 'utils.js')))
 
     const nonExisting = mod.resolveSafePath('src/non_existing_file.mjs')
-    assert.ok(nonExisting.endsWith('src/non_existing_file.mjs'))
+    assert.ok(nonExisting.endsWith(join('src', 'non_existing_file.mjs')))
 
     // Lexical traversal escaping workspace root must throw
     assert.throws(() => {
@@ -55,7 +64,7 @@ test('Security Audit Fixes Validation', async (t) => {
     }, /escapes workspace root/)
 
     assert.throws(() => {
-      mod.resolveSafePath('/etc/shadow')
+      mod.resolveSafePath(join(dirname(process.cwd()), 'outside-shadow'))
     }, /escapes workspace root/)
 
     // Null bytes injection rejection
@@ -115,33 +124,34 @@ test('Security Audit Fixes Validation', async (t) => {
     }, /Access denied: modifying \.git/)
 
     // Blocks symlink directory traversal escaping workspace
-    const tmpRoot = join(tmpdir(), `sec_test_root_${Date.now()}`)
-    const outsideTarget = join(tmpdir(), `sec_outside_dir_${Date.now()}`)
-    mkdirSync(tmpRoot, { recursive: true })
-    mkdirSync(outsideTarget, { recursive: true })
+    const fixtures = temporaryDirectory(t)
+    const tmpRoot = join(fixtures, 'workspace')
+    const outsideTarget = join(fixtures, 'outside')
+    mkdirSync(tmpRoot)
+    mkdirSync(outsideTarget)
     const outsideSecret = join(outsideTarget, 'secret.txt')
     writeFileSync(outsideSecret, 'CONFIDENTIAL_DATA', 'utf8')
     const symlinkPath = join(tmpRoot, 'symlink_outside')
 
-    try {
-      symlinkSync(outsideTarget, symlinkPath)
-      assert.throws(() => {
-        mod.resolveSafePath('symlink_outside/secret.txt', tmpRoot)
-      }, /escapes workspace root/)
-    } finally {
-      try { unlinkSync(symlinkPath) } catch {}
-      try { unlinkSync(outsideSecret) } catch {}
-      try { rmdirSync(outsideTarget) } catch {}
-      try { rmdirSync(tmpRoot) } catch {}
-    }
+    symlinkSync(outsideTarget, symlinkPath, process.platform === 'win32' ? 'junction' : 'dir')
+    assert.throws(() => {
+      mod.resolveSafePath('symlink_outside/secret.txt', tmpRoot)
+    }, /escapes workspace root/)
   })
 
-  await t.test('2. openBrowser handles headless and non-http URLs safely without crashing', () => {
+  await t.test('2. browser opening rejects non-http URLs and plans launches without executing them', () => {
     assert.equal(mod.openBrowser(null), false)
     assert.equal(mod.openBrowser(''), false)
     assert.equal(mod.openBrowser('file:///etc/passwd'), false)
     assert.equal(mod.openBrowser('javascript:alert(1)'), false)
-    assert.equal(typeof mod.openBrowser('https://apinex.bond'), 'boolean')
+    const url = 'https://apinex.bond'
+    for (const [platform, command] of [['darwin', 'open'], ['linux', 'xdg-open']]) {
+      const plan = mod.browserOpenPlan(url, platform)
+      assert.equal(plan.command, command)
+      assert.deepEqual(plan.args, [url])
+      assert.equal(plan.options.detached, true)
+      assert.equal(plan.options.stdio, 'ignore')
+    }
   })
 
   await t.test('2b. Windows browser launch keeps OAuth query separators off the cmd command line', () => {
@@ -209,69 +219,131 @@ test('Security Audit Fixes Validation', async (t) => {
     }, /private network address/)
   })
 
-  await t.test('6. executeTool edit_file preserves dollar replacement tokens ($1, $PATH)', async () => {
-    const tmpFile = join(process.cwd(), 'tests', 'dollar_test.tmp.txt')
+  await t.test('6. executeTool edit_file preserves dollar replacement tokens ($1, $PATH)', async (t) => {
+    const workspace = temporaryDirectory(t)
+    const previousCwd = process.cwd()
+    const tmpFile = join(workspace, 'dollar_test.txt')
     writeFileSync(tmpFile, 'const myVar = REPLACE_ME;\n', 'utf8')
     try {
+      process.chdir(workspace)
       await mod.executeTool('edit_file', {
-        path: 'tests/dollar_test.tmp.txt',
+        path: 'dollar_test.txt',
         old_str: 'REPLACE_ME',
         new_str: '$PATH_TEST_$1',
       })
       const result = readFileSync(tmpFile, 'utf8')
       assert.equal(result, 'const myVar = $PATH_TEST_$1;\n')
     } finally {
-      try { unlinkSync(tmpFile) } catch {}
+      process.chdir(previousCwd)
     }
   })
 
-  await t.test('7. loadProjectRules does not read outside repo and does not follow symlinks', () => {
-    // Existing check in workspace
-    const rules = mod.loadProjectRules(process.cwd())
-    if (rules) {
-      assert.ok(!rules.fullPath.includes('/.ssh/'))
-      assert.ok(!rules.fullPath.includes('/etc/'))
-    }
+  await t.test('6b. sensitive writes and edits require explicit approval and preserve denied files', async (t) => {
+    const workspace = temporaryDirectory(t)
+    const previousCwd = process.cwd()
+    try {
+      process.chdir(workspace)
+      for (const path of ['.env', 'package.json', 'private.key']) {
+        const writeArgs = { path, content: 'fixture=original\n' }
+        await assert.rejects(mod.executeTool('write_file', writeArgs), /requires interactive approval/)
+        assert.equal(existsSync(join(workspace, path)), false)
+        let approvalCalls = 0
+        const deny = { requestPermission: async () => { approvalCalls += 1; return false } }
+        await assert.rejects(mod.executeTool('write_file', writeArgs, deny), /access denied/)
+        assert.equal(approvalCalls, 1)
+        assert.equal(existsSync(join(workspace, path)), false)
+        const approvals = []
+        const approve = { requestPermission: async (action) => { approvals.push(action); return true } }
+        await mod.executeTool('write_file', writeArgs, approve)
+        assert.equal(readFileSync(path, 'utf8'), writeArgs.content)
 
-    // Must not read symlinks pointing to sensitive files (must ignore symlinked rule files)
-    const testDir = join(tmpdir(), `rules_test_${Date.now()}`)
-    const outsideSecret = join(tmpdir(), `rules_secret_${Date.now()}.txt`)
-    mkdirSync(testDir, { recursive: true })
+        const editArgs = { path, old_str: 'original', new_str: '$PATH_TEST_$1' }
+        await assert.rejects(mod.executeTool('edit_file', editArgs), /requires interactive approval/)
+        await assert.rejects(mod.executeTool('edit_file', editArgs, deny), /access denied/)
+        assert.equal(approvalCalls, 2)
+        assert.equal(readFileSync(path, 'utf8'), writeArgs.content)
+        await mod.executeTool('edit_file', editArgs, approve)
+        assert.equal(readFileSync(path, 'utf8'), 'fixture=$PATH_TEST_$1\n')
+        assert.deepEqual(approvals, [`write_file: ${path}`, `edit_file: ${path}`])
+      }
+    } finally {
+      process.chdir(previousCwd)
+    }
+  })
+
+  await t.test('6c. secret reads and searches require approval without leaking into directory searches', async (t) => {
+    const workspace = temporaryDirectory(t)
+    const previousCwd = process.cwd()
+    const marker = 'DUMMY_SECRET_MARKER'
+    try {
+      process.chdir(workspace)
+      for (const path of ['.env', '.env.dev', 'credentials.json', 'private.key']) {
+        writeFileSync(path, `${marker}=${path}\n`)
+        const deny = { requestPermission: async () => false }
+        let approvals = 0
+        const approve = { requestPermission: async () => { approvals += 1; return true } }
+        for (const [tool, args] of [['read_file', { path }], ['grep_search', { path, query: marker }]]) {
+          await assert.rejects(mod.executeTool(tool, args), /requires interactive approval/)
+          await assert.rejects(mod.executeTool(tool, args, deny), /access denied/)
+          const result = await mod.executeTool(tool, args, approve)
+          assert.ok(result.output.includes(`${marker}=${path}`))
+        }
+        assert.equal(approvals, 2)
+      }
+      writeFileSync('ordinary.txt', 'PUBLIC_FIXTURE_MARKER\n')
+      writeFileSync('.env.example', 'PUBLIC_FIXTURE_MARKER=placeholder\n')
+      assert.equal((await mod.executeTool('read_file', { path: '.env.example' })).output, 'PUBLIC_FIXTURE_MARKER=placeholder\n')
+      const secretSearch = await mod.executeTool('grep_search', { query: marker })
+      assert.equal(secretSearch.meta.matchCount, 0)
+      assert.ok(!secretSearch.output.includes(marker + '='))
+      const publicSearch = await mod.executeTool('grep_search', { query: 'PUBLIC_FIXTURE_MARKER' })
+      assert.equal(publicSearch.meta.matchCount, 2)
+    } finally {
+      process.chdir(previousCwd)
+    }
+  })
+
+  await t.test('7. loadProjectRules does not read outside repo and does not follow symlinks', (t) => {
+    const fixtures = temporaryDirectory(t)
+    const testDir = join(fixtures, 'workspace')
+    const outsideSecret = join(fixtures, 'secret.txt')
+    mkdirSync(testDir)
+    assert.equal(mod.loadProjectRules(testDir), null)
     writeFileSync(outsideSecret, 'TOP_SECRET_CREDENTIALS=12345', 'utf8')
+    symlinkSync(outsideSecret, join(testDir, 'APINEX.md'), 'file')
+    assert.equal(mod.loadProjectRules(testDir), null)
 
-    const symlinkRule = join(testDir, 'APINEX.md')
-    try {
-      symlinkSync(outsideSecret, symlinkRule)
-      const symlinkedResult = mod.loadProjectRules(testDir)
-      // Must ignore the symlink and return null (not leak the sensitive content)
-      assert.equal(symlinkedResult, null)
-    } finally {
-      try { unlinkSync(symlinkRule) } catch {}
-      try { unlinkSync(outsideSecret) } catch {}
-      try { rmdirSync(testDir) } catch {}
-    }
-
-    // Verifies regular non-symlink rule files are read normally
-    const normalDir = join(tmpdir(), `normal_rules_${Date.now()}`)
-    mkdirSync(normalDir, { recursive: true })
-    const normalRule = join(normalDir, 'APINEX.md')
-    writeFileSync(normalRule, '# Normal Project Instructions\nFollow security rules.', 'utf8')
-    try {
-      const normalResult = mod.loadProjectRules(normalDir)
-      assert.ok(normalResult)
-      assert.equal(normalResult.file, 'APINEX.md')
-      assert.ok(normalResult.content.includes('Follow security rules'))
-    } finally {
-      try { unlinkSync(normalRule) } catch {}
-      try { rmdirSync(normalDir) } catch {}
-    }
+    const normalDir = join(fixtures, 'normal')
+    mkdirSync(normalDir)
+    writeFileSync(join(normalDir, 'APINEX.md'), '# Normal Project Instructions\nFollow security rules.', 'utf8')
+    const normalResult = mod.loadProjectRules(normalDir)
+    assert.ok(normalResult)
+    assert.equal(normalResult.file, 'APINEX.md')
+    assert.ok(normalResult.content.includes('Follow security rules'))
   })
 
   await t.test('8. saveSessionFile & loadSessionFile sanitize path traversal in session names', () => {
-    const filePath = mod.saveSessionFile('../../../evil_session', { test: true })
-    assert.ok(!filePath.includes('/../'))
-    assert.ok(filePath.includes('sessions/'))
-    assert.ok(filePath.endsWith('_evil_session.json'))
+    const name = '../../../evil_session'
+    const data = { test: true }
+    const filePath = mod.saveSessionFile(name, data)
+    const configHome = process.platform === 'win32' ? env.APPDATA : env.XDG_CONFIG_HOME
+    assert.equal(dirname(filePath), join(configHome, 'apinex', 'sessions'))
+    assert.equal(basename(filePath), name.replace(/[^a-zA-Z0-9_-]/g, '_') + '.json')
+    assert.deepEqual(mod.loadSessionFile(name), data)
+    assert.equal(mod.loadSessionFile('missing_session'), null)
+  })
+
+  await t.test('8b. disabling session persistence prevents saves and hides existing sessions without deleting them', (t) => {
+    const { env: isolated } = isolateEnvironment(t, { APINEX_NO_SESSION_SAVE: '0' })
+    const data = { history: [{ role: 'user', content: 'dummy session' }] }
+    const file = mod.saveSessionFile('existing', data)
+    assert.deepEqual(mod.loadSessionFile('existing'), data)
+    process.env.APINEX_NO_SESSION_SAVE = '1'
+    assert.throws(() => mod.saveSessionFile('new', data), /Session persistence is disabled/)
+    assert.equal(mod.loadSessionFile('existing'), null)
+    const configHome = process.platform === 'win32' ? isolated.APPDATA : isolated.XDG_CONFIG_HOME
+    assert.equal(existsSync(join(configHome, 'apinex', 'sessions', 'new.json')), false)
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), data)
   })
 
   await t.test('9. stripAnsi strips CSI, OSC (52 clipboard, 8 hyperlink), DCS, and single-byte escapes', () => {
@@ -449,7 +521,7 @@ test('Security Audit Fixes Validation', async (t) => {
     assert.equal(mod.sanitizeAppleScriptParam('  Trimmed Sound  '), 'Trimmed Sound')
   })
 
-  await t.test('13. verifyNativeBinary rejects symlinks, non-existent files, and invalid architectures', () => {
+  await t.test('13. verifyNativeBinary rejects symlinks, non-existent files, and invalid architectures', (t) => {
     // Rejects non-existent files
     assert.equal(mod.verifyNativeBinary('/non/existent/path/binary'), false)
 
@@ -461,26 +533,28 @@ test('Security Audit Fixes Validation', async (t) => {
     assert.equal(mod.verifyNativeBinary(undefined), false)
     assert.equal(mod.verifyNativeBinary(''), false)
 
-    const tmpBin = join(tmpdir(), `test_bin_${Date.now()}`)
-    const tmpSymlink = join(tmpdir(), `test_sym_${Date.now()}`)
+    const fixtures = temporaryDirectory(t)
+    const tmpBin = join(fixtures, 'binary')
+    const tmpSymlink = join(fixtures, 'symlink')
     writeFileSync(tmpBin, '#!/bin/sh\necho ok\n', { mode: 0o755 })
-
-    try {
-      // Rejects symbolic links
-      symlinkSync(tmpBin, tmpSymlink)
-      assert.equal(mod.verifyNativeBinary(tmpSymlink), false)
-
-      // Rejects world-writable files (0o777)
-      chmodSync(tmpBin, 0o777)
+    // Windows chmod only controls the read-only bit, not POSIX write bits.
+    if (process.platform === 'win32') {
+      assert.notEqual(lstatSync(tmpBin).mode & 0o002, 0)
       assert.equal(mod.verifyNativeBinary(tmpBin), false)
-
-      // Accepts safe regular executable (0o755) matching platform architecture constraints
-      chmodSync(tmpBin, 0o755)
-      const expectedArch = (process.platform === 'darwin' && process.arch !== 'arm64') ? false : true
+      chmodSync(tmpBin, 0o555)
+    }
+    try {
+      symlinkSync(tmpBin, tmpSymlink, 'file')
+      assert.equal(mod.verifyNativeBinary(tmpSymlink), false)
+      if (process.platform !== 'win32') {
+        chmodSync(tmpBin, 0o777)
+        assert.equal(mod.verifyNativeBinary(tmpBin), false)
+        chmodSync(tmpBin, 0o755)
+      }
+      const expectedArch = process.platform !== 'darwin' || process.arch === 'arm64'
       assert.equal(mod.verifyNativeBinary(tmpBin), expectedArch)
     } finally {
-      try { unlinkSync(tmpSymlink) } catch {}
-      try { unlinkSync(tmpBin) } catch {}
+      chmodSync(tmpBin, 0o755)
     }
   })
 })

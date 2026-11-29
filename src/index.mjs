@@ -9,11 +9,13 @@ import { setDefaultResultOrder } from 'node:dns'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { DEFAULT_MODEL, modelPriceLabel, selectInitialModel, serviceOrigins } from './policy.mjs'
 import {
   stripAnsi,
   sanitizeTerminalOutput,
   resolveSafePath,
   isSensitiveFile,
+  isSecretFile,
   isCommandSafe,
   verifyNativeBinary,
   sanitizeAppleScriptParam,
@@ -31,11 +33,9 @@ if (process.platform === 'win32') {
   try { setDefaultAutoSelectFamily(false) } catch { /* ignore */ }
 }
 
-// Locked to APInex only
-const SITE_ORIGIN = process.env.APINEX_SITE_URL || 'https://apinex.bond'
-const API_ORIGIN = process.env.APINEX_API_URL || 'https://api.apinex.bond'
+const { site: SITE_ORIGIN, api: API_ORIGIN, fixtureConfigDir: FIXTURE_CONFIG_DIR } = serviceOrigins()
 const CLIENT_ID = 'apinex-cli'
-const VERSION = '1.0.9'
+const VERSION = '1.0.10'
 const CLI_SRC = 'apinexcli'
 const MODEL_TTL_MS = 10 * 60 * 1000
 
@@ -809,6 +809,7 @@ function estimateTokens(messages) {
 const CTRL_RE = new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(31)}${String.fromCharCode(127)}]`, 'g')
 
 function configDir() {
+  if (FIXTURE_CONFIG_DIR) return FIXTURE_CONFIG_DIR
   if (process.platform === 'win32') {
     return join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'apinex')
   }
@@ -1001,6 +1002,7 @@ async function checkRemoteVersion(force = false) {
 }
 
 function triggerBackgroundUpdateCheck(onUpdateFound) {
+  if (process.env.APINEX_NO_UPDATE_CHECK === '1') return
   const cached = loadCachedUpdate()
   if (!cached?.checkedAt || Date.now() - cached.checkedAt >= UPDATE_CHECK_INTERVAL_MS) {
     checkRemoteVersion(true)
@@ -1026,12 +1028,13 @@ function printConsoleUpdateNotice(info) {
 }
 
 function loadAuth() { return readJson(authFile(), null) }
-function loadCfg() { return readJson(cfgFile(), { defaultModel: 'deepseek-v4-flash' }) }
+function loadCfg() { return readJson(cfgFile(), {}) }
 function saveCfg(next) { writeSecretJson(cfgFile(), { ...loadCfg(), ...next }) }
 
 const sessionsDir = () => join(configDir(), 'sessions')
 
 function saveSessionFile(name, data) {
+  if (process.env.APINEX_NO_SESSION_SAVE === '1') throw new Error('Session persistence is disabled by APINEX_NO_SESSION_SAVE=1')
   const dir = sessionsDir()
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   if (process.platform !== 'win32') {
@@ -1044,6 +1047,7 @@ function saveSessionFile(name, data) {
 }
 
 function loadSessionFile(name) {
+  if (process.env.APINEX_NO_SESSION_SAVE === '1') return null
   const dir = sessionsDir()
   const sanitized = String(name || 'last').replace(/[^a-zA-Z0-9_-]/g, '_')
   const file = join(dir, `${sanitized}.json`)
@@ -1070,6 +1074,7 @@ function formatBytes(bytes) {
 }
 
 function listSavedSessions() {
+  if (process.env.APINEX_NO_SESSION_SAVE === '1') return []
   const dir = sessionsDir()
   if (!existsSync(dir)) return []
   let files = []
@@ -1763,6 +1768,7 @@ const AGENT_TOOLS = [
 ]
 
 function sendOsNotification({ title = 'APInex CLI', message = '', sound = 'Glass' } = {}) {
+  if (process.env.NODE_ENV === 'test') return
   try {
     process.stdout.write('\x07')
   } catch { /* ignore */ }
@@ -1801,10 +1807,13 @@ $n.Item(1).AppendChild($t.CreateTextNode($Message)) | Out-Null
 
 
 
-async function toolGrepSearch({ query, path: searchPath, case_sensitive }) {
+async function toolGrepSearch({ query, path: searchPath, case_sensitive }, { requestPermission } = {}) {
   if (!query) throw new Error('Query parameter is required')
-  const root = searchPath ? resolveSafePath(searchPath) : process.cwd()
+  const root = resolveSafePath(searchPath || '.')
+  const lexicalRoot = resolve(searchPath || '.')
   if (!existsSync(root)) throw new Error(`Path not found: ${searchPath}`)
+  const explicitSecret = isSecretFile(lexicalRoot) || isSecretFile(root)
+  if (explicitSecret) await requireFilePermission(lexicalRoot, 'Search may send secret contents to the model', requestPermission)
 
   const flags = case_sensitive ? 'g' : 'gi'
   let regex
@@ -1829,10 +1838,13 @@ async function toolGrepSearch({ query, path: searchPath, case_sensitive }) {
 
   function searchInFile(filePath) {
     if (results.length >= maxMatches || filesScanned >= maxFilesToScan || Date.now() > deadline) return
+    let canonical
+    try { canonical = resolveSafePath(filePath) } catch { return }
+    if ((isSecretFile(filePath) || isSecretFile(canonical)) && !(explicitSecret && filePath === lexicalRoot && canonical === root)) return
     const ext = (filePath.split('.').pop() || '').toLowerCase()
     if (BINARY_EXTS.has(`.${ext}`)) return
     try {
-      const st = statSync(filePath)
+      const st = statSync(canonical)
       if (!st.isFile() || st.size > 1024 * 1024) return // Skip non-files and files > 1MB
     } catch {
       return
@@ -1840,7 +1852,7 @@ async function toolGrepSearch({ query, path: searchPath, case_sensitive }) {
     filesScanned += 1
     let text
     try {
-      text = readFileSync(filePath, 'utf8')
+      text = readFileSync(canonical, 'utf8')
     } catch {
       return
     }
@@ -1883,9 +1895,9 @@ async function toolGrepSearch({ query, path: searchPath, case_sensitive }) {
 
   const stat = statSync(root)
   if (stat.isDirectory()) {
-    await walk(root, 0)
+    await walk(lexicalRoot, 0)
   } else {
-    searchInFile(root)
+    searchInFile(lexicalRoot)
   }
 
   const output = results.length > 0 ? results.join('\n') : `No matches found for "${query}" (scanned ${filesScanned} files)`
@@ -1964,11 +1976,18 @@ async function toolFindFiles({ pattern, directory }) {
   }
 }
 
+async function requireFilePermission(path, action, requestPermission) {
+  if (!requestPermission) throw new Error('Sensitive file access requires interactive approval')
+  const approved = await requestPermission(`${action}: ${relative(process.cwd(), path)}`)
+  if (approved !== true) throw new Error('Sensitive file access denied')
+}
+
 async function executeTool(name, args, { requestPermission } = {}) {
   if (name === 'write_file') {
     const target = resolveSafePath(args.path)
-    if (isSensitiveFile(target) && requestPermission) {
-      await requestPermission(`write_file: ${args.path}`)
+    const lexical = resolve(args.path)
+    if ([lexical, target].some((path) => isSensitiveFile(path) || isSecretFile(path))) {
+      await requireFilePermission(lexical, 'write_file', requestPermission)
     }
     const content = String(args.content ?? '')
     const exists = existsSync(target)
@@ -1993,8 +2012,9 @@ async function executeTool(name, args, { requestPermission } = {}) {
 
   if (name === 'edit_file') {
     const target = resolveSafePath(args.path)
-    if (isSensitiveFile(target) && requestPermission) {
-      await requestPermission(`edit_file: ${args.path}`)
+    const lexical = resolve(args.path)
+    if ([lexical, target].some((path) => isSensitiveFile(path) || isSecretFile(path))) {
+      await requireFilePermission(lexical, 'edit_file', requestPermission)
     }
     if (!existsSync(target)) throw new Error(`File not found: ${args.path}`)
     const st = statSync(target)
@@ -2031,6 +2051,8 @@ async function executeTool(name, args, { requestPermission } = {}) {
 
   if (name === 'read_file') {
     const target = resolveSafePath(args.path)
+    const lexical = resolve(args.path)
+    if (isSecretFile(lexical) || isSecretFile(target)) await requireFilePermission(lexical, 'Reading may send secret contents to the model', requestPermission)
     if (!existsSync(target)) throw new Error(`File not found: ${args.path}`)
     const st = statSync(target)
     if (!st.isFile()) throw new Error(`Cannot read: ${args.path} is not a regular file`)
@@ -2042,7 +2064,7 @@ async function executeTool(name, args, { requestPermission } = {}) {
   }
 
   if (name === 'grep_search') {
-    return await toolGrepSearch(args)
+    return await toolGrepSearch(args, { requestPermission })
   }
 
   if (name === 'find_files') {
@@ -2324,7 +2346,7 @@ async function streamChatTurn({ model, messages, tools, signal, onDelta }) {
 
 async function streamPrompt({ model, system, prompt }) {
   const messages = []
-  const sys = system !== undefined ? system : getAgentSystemPrompt()
+  const sys = system !== undefined ? system : 'You are APInex CLI in one-shot text mode. Answer using only the supplied prompt context. You cannot read or edit local files, execute tools, or run tests in this mode. Never claim to have performed these actions.'
   if (sys) messages.push({ role: 'system', content: sys })
   messages.push({ role: 'user', content: prompt })
   await streamChatTurn({
@@ -2492,13 +2514,12 @@ async function startInteractiveTui(initialModel, { resumeSession, pickResume } =
   }
 
   let models = await cachedOrLiveModels(false)
-  let currentModel = initialModel || loadCfg().defaultModel || 'deepseek-v4-flash'
-  if (models.length && !models.some((m) => m.id === currentModel)) {
-    const fallback = models.find((m) => m.id === 'deepseek-v4-flash') || models[0]
-    if (fallback) {
-      currentModel = fallback.id
-      saveCfg({ defaultModel: currentModel })
-    }
+  const configuredModel = loadCfg().defaultModel
+  let currentModel = selectInitialModel(models, initialModel, configuredModel)
+  if (currentModel !== (initialModel || configuredModel)) {
+    const reason = configuredModel ? 'Configured model unavailable' : 'No default model configured'
+    process.stderr.write(`${reason}; using zero-token-price model ${currentModel}. Account quotas still apply.\n`)
+    saveCfg({ defaultModel: currentModel })
   }
 
   // Trigger non-blocking update check in background with live callback
@@ -3158,7 +3179,7 @@ async function startInteractiveTui(initialModel, { resumeSession, pickResume } =
           const sel = real === clampedIdx
           const isCurrent = m.id === currentModel
           const curBadge = isCurrent ? ` ${C.cyan}● current${C.reset}` : ''
-          const price = m.dollarsPer1M === 0 ? 'free' : `$${m.dollarsPer1M}/1M in · $${m.outputDollarsPer1M}/1M out`
+          const price = modelPriceLabel(m)
           if (sel) {
             footerLines.push(` ${C.accent}❯ ${C.bold}${m.id.padEnd(28)} ${String(m.provider || '').padEnd(10)} ${price}${curBadge}${C.reset}`)
           } else {
@@ -3375,7 +3396,9 @@ async function startInteractiveTui(initialModel, { resumeSession, pickResume } =
 
     exitCleanly()
     const cleanId = String(sessionId || '').replace(/[^a-zA-Z0-9_-]/g, '')
-    process.stdout.write(`\nResume this session with:\n  ${C.bold}apinex --resume ${cleanId}${C.reset}\n\n`)
+    if (process.env.APINEX_NO_SESSION_SAVE !== '1') {
+      process.stdout.write(`\nResume this session with:\n  ${C.bold}apinex --resume ${cleanId}${C.reset}\n\n`)
+    }
     process.exit(0)
   }
 
@@ -4799,7 +4822,7 @@ function help() {
 Usage:
   apinex                            Launch full-screen APInex CLI session
   apinex -r [session-id]            Resume previous session (interactive picker if omitted)
-  apinex login                      Sign in with your APInex account via browser
+  apinex login [--device]           Sign in via browser OAuth or device code
   apinex account                    Show live USD balance & plan usage
   apinex topup [5|10|20|50]         Direct crypto top-up via NowPayments
   apinex subscriptions <plan>       Purchase subscription by plan key or list price
@@ -4808,7 +4831,7 @@ Usage:
   apinex update                     Update APInex CLI to latest version
   apinex models                     List active APInex catalog models
   apinex use <model-id>             Set your default model
-  apinex [-m <model>] "<prompt>"    One-shot prompt (reads stdin pipe if present)
+  apinex [-m <model>] "<prompt>"    One-shot text answer (no agent tools; reads pipes)
   git diff | apinex commit-msg      Generate a commit message from piped diff
   apinex logout                     Log out and revoke CLI session
 
@@ -4830,8 +4853,10 @@ export async function main(argv) {
     const arg = argv[i]
     if (arg === '-m' || arg === '--model') {
       model = argv[++i]
+      if (!model || model.startsWith('-')) throw new Error('Specify an exact model ID after --model')
     } else if (arg.startsWith('--model=')) {
       model = arg.slice(8)
+      if (!model) throw new Error('Specify an exact model ID after --model=')
     } else if (arg === '-r' || arg === '--resume') {
       const nextArg = argv[i + 1]
       if (nextArg && !nextArg.startsWith('-')) {
@@ -4961,7 +4986,7 @@ export async function main(argv) {
     const def = loadCfg().defaultModel
     for (const m of models) {
       const mark = m.id === def ? '*' : ' '
-      const price = m.dollarsPer1M === 0 ? 'free' : `$${m.dollarsPer1M}/1M in · $${m.outputDollarsPer1M}/1M out`
+      const price = modelPriceLabel(m)
       process.stdout.write(`${mark} ${m.id.padEnd(28)} ${String(m.provider || '').padEnd(10)} ${price}\n`)
     }
     return
@@ -4983,7 +5008,7 @@ export async function main(argv) {
   }
 
   const piped = await readStdin()
-  const activeModel = model || loadCfg().defaultModel || 'deepseek-v4-flash'
+  const activeModel = model || loadCfg().defaultModel || DEFAULT_MODEL
 
   if (cmd === 'commit-msg') {
     if (!piped) throw new Error('Pipe a diff into commit-msg, e.g. `git diff --staged | apinex commit-msg`')

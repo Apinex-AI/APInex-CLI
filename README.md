@@ -1,248 +1,218 @@
 # APInex CLI
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Apinex-AI/APInex-CLI/main/assets/apinex-mascot.svg" width="160" alt="APInex Mascot NEX" />
-</p>
+**AI coding agent for your terminal.** Fix bugs, refactor code, and work with your repository in a full-screen terminal UI—or pipe text in for a one-shot answer.
 
 <p align="center">
-  <strong>Zero-config autonomous terminal AI coding assistant &amp; Unix CLI for <a href="https://apinex.bond">APInex</a>.</strong><br>
-  Built for macOS, Linux, and Windows.
+  <img src="https://raw.githubusercontent.com/Apinex-AI/APInex-CLI/main/assets/apinex-mascot.svg" width="120" alt="NEX, the APInex pixel mascot" />
 </p>
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/apinex-cli"><img src="https://img.shields.io/npm/v/apinex-cli.svg?style=flat-square&color=2dd4bf" alt="npm version" /></a>
-  <a href="https://github.com/Apinex-AI/APInex-CLI/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="license" /></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg?style=flat-square" alt="node version" /></a>
-</p>
+[![CI](https://github.com/Apinex-AI/APInex-CLI/actions/workflows/ci.yml/badge.svg)](https://github.com/Apinex-AI/APInex-CLI/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/apinex-cli.svg?style=flat-square&color=2dd4bf)](https://www.npmjs.com/package/apinex-cli)
+[![Node.js 20+](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg?style=flat-square)](https://nodejs.org/)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Apinex-AI/APInex-CLI/main/assets/cli-demo.svg" width="100%" alt="APInex CLI Terminal Interface Demo" />
-</p>
+- **Fix and test:** ask the interactive agent to inspect files, make focused edits, and run your tests.
+- **Refactor with context:** search your workspace, attach file references with `@`, and load project conventions from `APINEX.md`.
+- **Review and explain:** send a diff or error log through a Unix pipe and get a text response.
+- **Draft commit messages:** `git diff --staged | apinex commit-msg` prints a suggested message without committing.
 
----
+Works on macOS, Linux, and Windows. Requires **Node.js 20+, internet access, and an APInex account** with access to your chosen model. Sign in with browser OAuth (PKCE), not a manually copied API key. Model availability and billing come from [APInex](https://apinex.bond).
 
-## Highlights
-
-- 🖥️ **Full-Screen Terminal TUI** — Launches in the alternate screen buffer (`apinex`). Exits cleanly without polluting terminal scrollback.
-- 👾 **Animated Pixel Mascot (NEX)** — Interactive companion with live 4-frame blinking & thinking animations during AI generation.
-- ⚡ **Autonomous Coding Agent with Native Tools**:
-  - `write_file(path, content)` — Creates and writes files with automatic directory scaffolding.
-  - `edit_file(path, old_str, new_str)` — Precision surgical replacements with red/green (`-` / `+`) unified diff previews.
-  - `read_file(path)` — Reads files into context with encoding safety.
-  - `grep_search(query, path)` — Fast recursive regex search with line numbers, binary exclusions, and 3.5s budget guard.
-  - `find_files(pattern, directory)` — Workspace glob and substring file finder.
-  - `web_search(query)` — Live internet search for up-to-date documentation, API specs, and error fixes.
-  - `web_fetch(url)` — Fetches and parses readable markdown content from any documentation link.
-  - `bash(command)` — Runs build tools, test suites, linters, package managers, and git operations.
-- 🛡️ **Permission Guard** — Intercepts potentially destructive commands (`rm`, `git reset`, `git push --force`, `kill`, `drop table`, etc.) with interactive confirmation (`[y]es / [n]o / [a]lways`) and desktop notifications.
-- 🖼️ **Multimodal Clipboard Image Paste (`Ctrl+V`)** — Auto-detects screenshots in your OS clipboard, shows a preview tag, and forwards high-resolution images to Vision-capable models.
-- 📂 **Interactive `@` File Picker** — Type `@` inside the prompt to fuzzy-search workspace files with arrow navigation and Tab completion.
-- 📜 **Project Guidelines & Memory (`APINEX.md`)** — Run `apinex init` to scan your repository and scaffold project conventions. Guidelines are automatically loaded into the agent context on every session.
-- 🌿 **Built-in Git Assistant** — `/diff` inspects workspace modifications, and `/commit` automatically writes Conventional Commit messages and commits changes.
-- 💳 **In-CLI Crypto Billing** — Top up USD balance (`/topup`), upgrade free-model subscription plans (`/subscriptions`), and adjust RPM limits (`/rpm`) via NowPayments directly from the terminal.
-- 💾 **Session Save & Resume** — Auto-saves sessions on exit. Browse and resume past conversations with `apinex -r`.
-- 🔐 **Zero-Config OAuth 2.0 PKCE** — Browser login with localhost callback or `--device` code for headless servers and SSH environments. No manual API keys required.
-- 🌊 **Unix Pipes & One-Shot Execution** — Supports `git diff --staged | apinex commit-msg` and `apinex -m <model> "prompt"`.
-
----
-
-## Installation
-
-Install globally using `npm` (requires Node.js 20+):
+## Quick start
 
 ```sh
 npm install -g apinex-cli
-```
-
-Or run instantly without installing:
-
-```sh
-npx apinex
-```
-
-> **Troubleshooting: Windows login says the link is invalid, or PowerShell reports a batch-file error**  
-> `apinex login` must open the full sign-in URL in the browser. Do not paste that URL into PowerShell or Command Prompt — `&` is a command separator there, so `code_challenge` is cut off and the page rejects the login. Paste it into the browser address bar, or run `apinex login` again and approve the page that opens.
->
-> **Troubleshooting: `command not found: apinex`**  
-> If `apinex` is not found after running `npm install -g`, your shell needs npm's global bin directory in your `$PATH`. Run:
-> 
-> ```sh
-> # macOS (Zsh)
-> echo 'export PATH="$(npm prefix -g)/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
-> 
-> # Linux / macOS (Bash)
-> echo 'export PATH="$(npm prefix -g)/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
-> ```
-
----
-
-## Quick Start
-
-```sh
-# 1. Sign in via browser OAuth
 apinex login
+apinex models
+```
 
-# 2. Launch the full-screen interactive session
+Copy an **exact model ID** from the catalogue, then run `apinex use <model-id>`, replacing `<model-id>` with that ID. Do not guess provider prefixes or use a display name. To refresh the catalogue, run `apinex models --refresh`.
+
+From the project directory you want the agent to work in, launch the TUI:
+
+```sh
 apinex
+```
 
-# 3. Check live account balance, subscriptions, and RPM quota
-apinex account
+Try: **“Inspect this repository, identify the test command, and explain its structure. Do not modify files yet.”** Review the agent's actions before giving it an editing task.
 
-# 4. Generate a Conventional Commit from git diff
+For SSH or a machine without a local browser, use `apinex login --device` and complete the sign-in on another device.
+
+Run without a global installation by explicitly selecting the npm package and executable:
+
+```sh
+npx --package=apinex-cli apinex login
+npx --package=apinex-cli apinex
+```
+
+## Interactive agent or one-shot text?
+
+| Mode | Use it for | What it can do |
+|---|---|---|
+| `apinex` in an interactive terminal | Multi-step coding tasks | The agent can read/search/write/edit files, run shell commands, and use web tools. |
+| `apinex "prompt"` or piped input | Explanations, reviews, transformations | Text response only; no agent tool execution, file edits, or test runs. |
+| `git diff --staged \| apinex commit-msg` | A suggested Conventional Commit message | Text response only; does not stage files or commit. |
+
+```sh
+apinex "Explain the trade-offs of ESM for a Node.js CLI"
+git diff --staged | apinex "Review this diff for likely regressions"
 git diff --staged | apinex commit-msg
-
-# 5. Execute a quick one-shot prompt
-apinex -m free/deepseek-v4.1-flash "Explain how to structure an ESM CLI"
 ```
 
----
+Use `-m <model-id>` to choose a model for a single invocation. On first run, or if a configured model disappears, the TUI only selects an implicit fallback with verified zero input and output token prices; otherwise it asks you to choose explicitly. Zero token prices do not remove account quotas. Piped text is sent as prompt context; inspect it for secrets first. Image paste in the TUI requires a model that supports image input and compatible OS clipboard tooling.
 
-## Command-Line Usage
+### Interface preview
 
-```text
-Usage:
-  apinex                            Launch full-screen APInex CLI session
-  apinex -r [session-id]            Resume previous session (interactive picker if omitted)
-  apinex login [--device]           Sign in via browser OAuth (or device code for SSH/servers)
-  apinex account                    Show live USD balance, active plan, and RPM tier
-  apinex topup [5|10|20|50]         Direct crypto top-up via NowPayments
-  apinex subscriptions <plan>       Purchase a subscription by plan key or list price
-  apinex rpm [30|60|100]            Upgrade RPM rate limit
-  apinex init                       Scaffold APINEX.md project conventions & rules
-  apinex update                     Check for updates and upgrade to latest version
-  apinex models [--refresh]         List active catalog models with pricing & providers
-  apinex use <model-id>             Set your default active model
-  apinex [-m <model>] "<prompt>"    One-shot prompt (reads piped stdin if available)
-  git diff | apinex commit-msg      Generate Conventional Commit from piped diff
-  apinex logout                     Revoke CLI tokens and sign out
-```
+![APInex terminal UI illustration, not a screenshot or recorded run](assets/cli-demo.svg)
 
----
+**UI illustration—not a live recording, benchmark, or verified coding result.** Values and messages in the artwork are illustrative. See [reproducible demo scenarios and real recording instructions](docs/DEMOS.md).
 
-## Interactive TUI Features & Shortcuts
+## Safety and local data
 
-Launch with `apinex` in any repository or project directory:
+The agent operates with your user account's permissions. **The permission guard is not a sandbox.** Use a disposable checkout or your own container/VM for untrusted projects, keep backups, and review shell commands and diffs. Generated code and messages can be wrong.
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ APInex CLI v1.0.0 · $10.00 · Pro Day · 12K/500K · 60 RPM               │
-├────────────────────────────────────────────────────────────────────────┤
-│                                                                        │
-│     ✦                                                                  │
-│   ▄█████▄      APInex CLI v1.0.0                                       │
-│   █◉ ◉█      Autonomous coding assistant & terminal agent              │
-│    ▀   ▀                                                               │
-│                                                                        │
-│ ❯ Explain and refactor the auth token rotation                         │
-│                                                                        │
-│ ◆ Tool: edit_file(server/auth.ts) · +14 lines -6 lines                 │
-│ ✓ Refactored token rotation with cryptographic verification.           │
-│                                                                        │
-├────────────────────────────────────────────────────────────────────────┤
-│ Context: 842 / 128K · Turn: 1.4s · 320 in · 148 out                    │
-│ ❯ Add tests for the new token rotation flow_                           │
-└────────────────────────────────────────────────────────────────────────┘
-```
+Local state is stored in:
 
-### Slash Commands
+- macOS/Linux: `$XDG_CONFIG_HOME/apinex`, or `~/.config/apinex` when unset.
+- Windows: `%APPDATA%\apinex`, falling back to `~\AppData\Roaming\apinex`.
 
-| Command | Description |
+`auth.json` contains **unencrypted** OAuth access and refresh tokens. The CLI attempts restrictive file permissions; these are not encryption or OS-keychain storage. Interactive sessions are saved locally and can contain prompts, source code, tool output, and image data. Logging out removes local tokens but does not delete saved conversations.
+
+Prompts, project instructions, selected/read code, tool outputs, and submitted images are sent to APInex and may be processed by the selected model providers under their service policies. This repository does not verify backend retention, training, or provider data-handling practices.
+
+**v1.0.10 safety controls** (see [release notes](CHANGELOG.md); check `apinex --version` because GitHub and npm releases are separate):
+
+| Setting | Effect |
 |---|---|
-| `/help` | Display list of available slash commands and shortcuts |
-| `/init` | Initialize or update `APINEX.md` project memory |
-| `/model [id]` | Interactive model selector with fuzzy search, or switch by ID |
-| `/diff` | Review uncommitted git workspace changes with colorized diff |
-| `/commit [msg]` | Auto-generate Conventional Commit from diff and commit |
-| `/save [name]` | Save current conversation session to disk |
-| `/resume` | Open interactive session picker to restore past sessions |
-| `/copy` | Copy last assistant answer to system clipboard |
-| `/account` | Refresh live wallet balance, active subscription, and rate limits |
-| `/topup [amt]` | Open NowPayments top-up picker ($5, $10, $20, $50 + bonuses) |
-| `/subscriptions [plan-key|price]` | Browse free-model plans or create an invoice by key or list price |
-| `/rpm [rate]` | Upgrade RPM rate limit tier (30, 60, 100 RPM) |
-| `/compact` | Summarize and condense conversation context |
-| `/clear` | Clear screen and start a fresh session |
-| `/update` | Check for newer versions and auto-update |
-| `/login` | Re-authenticate or switch accounts |
-| `/logout` | Log out and remove local tokens |
-| `/exit` | Save session and exit cleanly |
+| `APINEX_NO_UPDATE_CHECK=1` | Disable background network update checks; not all network activity. Explicit updates and model requests still require internet. |
+| `APINEX_NO_SESSION_SAVE=1` | Disable session saving **and loading**; does not delete existing session files. |
 
-Subscription plans are loaded from the live billing options, including discounts and token bonuses.
-Every plan the server marks as enabled is shown, so catalog changes appear in the CLI without a release.
-Plans with `enabled: false` stay hidden. Existing subscriptions remain unchanged.
+Production API/site origins are restricted to `https://api.apinex.bond` and `https://apinex.bond`, respectively. Other `APINEX_API_URL`/`APINEX_SITE_URL` overrides are rejected. Only `NODE_ENV=test` permits literal `http://127.0.0.1:<port>` endpoints, and requires an absolute `APINEX_TEST_CONFIG_DIR` used instead of normal credential storage. This restriction is not a network sandbox: update checks, web tools, approved shell commands, and browser billing flows can involve other services.
 
-Use a plan key such as `day30_ultra` or `day30_mega`, or the list price before discounts,
-for example `/subscriptions 30` or `apinex subscriptions 100`. A numeric selection denotes a
-price, not a duration; ambiguous or unavailable selections do not create invoices. Run
-`/subscriptions` without an argument in the TUI to browse the current plans and their keys.
+Sensitive-path checks cover the read/search/write/edit file tools, including `.env` files (except `.example`, `.sample`, and `.template` variants) and common credential/key paths. They are **not exhaustive secret protection**, do not inspect every possible secret, and do not isolate approved shell commands.
 
-### Keyboard Shortcuts
+Read [SECURITY.md](SECURITY.md) for boundaries and private vulnerability reporting.
 
-- **Enter** — Send prompt to the agent
-- **Shift + Enter / Alt + Enter** — Insert newline in multi-line prompts
-- **Ctrl + C** — Cancel active stream / tool execution, or exit if idle
-- **Ctrl + V** — Paste image from clipboard as multimodal Vision attachment
-- **@** — Open fuzzy file picker to insert file paths into prompt
-- **↑ / ↓** — Navigate prompt history
-- **Mouse Wheel** — Scroll conversation history up and down
-- **Mouse Click & Drag** — Highlight text and auto-copy to OS clipboard
+## Account and billing
 
----
+```sh
+apinex account
+```
 
-## Project Instructions (`APINEX.md`)
+The **live account response, billing options, and final invoice are authoritative**. Installing the CLI does not promise a free grant, unlimited use, or any particular plan, model, price, or rate limit.
 
-APInex CLI respects project-specific conventions. When launched, it searches the workspace root for instruction files in the following order:
+| Account concept | How to interpret it |
+|---|---|
+| USD balance | Monetary credit; applicable model charges and access rules are determined by the service. |
+| Free-model usage/quota | Separate usage accounting for models the catalogue labels free. “Free” does not imply unlimited access or no account requirements. |
+| Subscription | A time-bound plan that may provide eligible-model quotas and included limits. Check the live plan for its actual benefits and expiry. |
+| RPM | Requests-per-minute allowance, not a token allowance or USD balance. A subscription may include RPM; available upgrades depend on the account. |
+
+In the TUI, use `/account` to refresh account data and `/topup`, `/subscriptions`, or `/rpm` to browse payment options. Selecting a payment option creates a NowPayments invoice; check the amount and terms before paying. Do not treat an invoice URL as proof that payment settled or benefits were credited.
+
+Subscriptions are loaded from live billing options. Enabled plans are shown; disabled plans are hidden. Use a plan key from that list, or its **list price before discounts**, with `apinex subscriptions <plan-key|list-price>`. A numeric selection means price, **not duration**; ambiguous or unavailable selections do not create invoices. Existing subscriptions use their stored account quota, not a newly advertised plan's quota.
+
+## Command reference
+
+| Command | Purpose |
+|---|---|
+| `apinex` | Start the interactive coding agent. |
+| `apinex login [--device]` | Sign in through browser OAuth or device code. |
+| `apinex logout` | Remove local tokens and attempt server-side session revocation. |
+| `apinex models [--refresh]` | List catalogue IDs, providers, and advertised model pricing. |
+| `apinex use <model-id>` | Save the default model. |
+| `apinex [-m <model-id>] "prompt"` | Return a one-shot text answer; includes piped stdin if supplied. |
+| `git diff --staged \| apinex commit-msg` | Print a suggested commit message; no Git changes. |
+| `apinex -r [session-id]` | Resume a saved session; open a picker if the ID is omitted. |
+| `apinex init` | Generate `APINEX.md` in the current directory; overwrites an existing file. |
+| `apinex account [--json]` | Fetch live balance, subscription usage, and rate limits. |
+| `apinex topup [5\|10\|20\|50]` | Create a balance top-up invoice (defaults to 10). |
+| `apinex subscriptions <plan-key\|list-price>` | Create an invoice for a current subscription plan. |
+| `apinex rpm [30\|60\|100]` | Request an RPM upgrade invoice; consult current billing terms. |
+| `apinex update` | Check for a newer version and install it with npm. |
+| `apinex completion <zsh\|bash\|fish\|pwsh>` | Print a shell completion script. |
+| `apinex --help` / `apinex --version` | Show usage / installed version. |
+
+### TUI slash commands
+
+| Command | Purpose |
+|---|---|
+| `/help` | List commands and shortcuts. |
+| `/model [id]` | Browse/filter models, or switch by exact ID. |
+| `/diff` | Display uncommitted changes. |
+| `/commit [message]` | **Stage all changes with `git add -A` and actually commit**, using the supplied message or an AI-generated subject. |
+| `/init` | Generate/update `APINEX.md`; asks before overwriting. |
+| `/save [name]`, `/resume` | Save a conversation / open the session picker. |
+| `/copy` | Copy the last assistant answer to the clipboard. |
+| `/compact`, `/clear` | Summarize context / start a fresh conversation. |
+| `/account`, `/topup`, `/subscriptions`, `/rpm` | Refresh account data or browse billing options. |
+| `/update`, `/login`, `/logout` | Update the CLI or manage authentication. |
+| `/exit` | Exit; sessions are saved unless session persistence is disabled. |
+
+**Before `/commit`, inspect `git status` and `/diff`: it includes unrelated and untracked files, not just the changes you asked the agent to make.** Use the one-shot `commit-msg` command if you only want a draft to review.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| Enter | Submit a prompt. |
+| Shift+Enter / Alt+Enter | Insert a newline (terminal support varies). |
+| Ctrl+C | Cancel active generation/tool execution; exit when idle. |
+| Ctrl+V | Paste clipboard text or an image attachment when supported. |
+| `@`, then arrows / Tab | Find and insert a workspace file reference. |
+| Up / Down | Browse prompt history (or the active picker). |
+| Mouse wheel | Scroll conversation history. |
+| Click and drag | Select text and copy it to the OS clipboard when supported. |
+
+## Project instructions and memory
+
+Run `apinex init` to generate a starting `APINEX.md` from local project metadata: package scripts/package manager and detected Node.js, Rust, Python, or Go files. **Back up an existing `APINEX.md` first**; the CLI command overwrites it. Review the generated guide and add your conventions, test commands, and boundaries—never secrets.
+
+At each directory, the CLI checks these instruction filenames in order:
 
 1. `APINEX.md`
 2. `.apinexrules`
 3. `CLAUDE.md`
 4. `.cursorrules`
-5. `.cursor/rules`
+5. `.cursor/rules` (a regular file, not a rules directory)
 
-To generate an initial `APINEX.md` tailored to your stack:
+It uses the first non-empty eligible file, walking upward from the current directory until a Git boundary, home directory, or filesystem root. Symlinked instruction files are skipped. Instructions are prompt context, not enforceable access controls.
 
-```sh
-apinex init
+Conversations are separate from project instructions: `/save [name]` saves one, and `apinex -r` or `/resume` opens the picker. Disabling session persistence does not prevent project instruction loading or cloud requests.
+
+## Shell completion
+
+Run the command for your shell in an interactive session. To persist completion, add the corresponding line to its startup file; Zsh needs its completion system initialized (`compinit`). Completion may fetch the model catalogue when a cached copy is unavailable.
+
+```zsh
+source <(apinex completion zsh)
 ```
 
-This scans your repository (detecting Node, Rust, Python, Go, package managers, and test scripts) and generates a structured guide that the agent automatically reads and follows.
-
----
-
-## Shell Autocomplete Setup
-
-Add tab-completion for subcommands and model names to your shell:
-
-### Zsh
-```sh
-echo 'source <(apinex completion zsh)' >> ~/.zshrc
+```bash
+source <(apinex completion bash)
 ```
 
-### Bash
-```sh
-echo 'source <(apinex completion bash)' >> ~/.bashrc
+```fish
+apinex completion fish | source
 ```
 
-### Fish
-```sh
-echo 'apinex completion fish | source' >> ~/.config/fish/config.fish
-```
-
-### PowerShell (Windows)
 ```powershell
 apinex completion pwsh | Out-String | Invoke-Expression
 ```
 
----
+## Troubleshooting
 
-## Architecture & Security
+- **`apinex` not found:** inspect `npm prefix -g` and add npm's executable directory to your shell's `PATH` (`<prefix>/bin` on macOS/Linux; the prefix itself on Windows). Restart your shell, or use `npx --package=apinex-cli apinex`.
+- **Windows sign-in link is invalid:** paste the full URL into the **browser address bar**, not PowerShell or Command Prompt. Shell interpretation of `&` can truncate the OAuth parameters. Retry `apinex login` or use `--device`.
+- **Model missing or rejected:** run `apinex models --refresh`, copy an exact ID, and check `apinex account` for access. Catalogue listing alone is not a guarantee your account can use a model.
+- **TUI does not open:** launch `apinex` with no prompt or piped stdin in an interactive terminal. Piped/one-shot invocations are text mode.
+- **Clipboard or shortcut unavailable:** clipboard helpers and key sequences vary by OS and terminal. Use text input and `/copy` where available.
 
-- **Strict Loopback OAuth**: Browser redirects only accept `http://127.0.0.1:<ephemeral-port>/callback`.
-- **Credential Storage**: Access and refresh tokens are stored in `~/.apinex/auth.json` with strict POSIX file permissions (`0o600`).
-- **Permission Guard**: Destructive shell operations are caught before execution and require user consent.
-- **Direct APInex Routing**: Only connects to official APInex endpoints (`api.apinex.bond`). Arbitrary third-party endpoints cannot be injected.
+## Contributing and support
 
----
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the dependency-free development workflow and offline tests, [CHANGELOG.md](CHANGELOG.md) for release notes, and [docs/DEMOS.md](docs/DEMOS.md) for scenarios you can reproduce.
+
+Report non-sensitive bugs through [GitHub issues](https://github.com/Apinex-AI/APInex-CLI/issues). Send vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

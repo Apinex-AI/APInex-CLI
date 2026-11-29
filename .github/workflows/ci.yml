@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 22]
+    env:
+      NODE_ENV: test
+      APINEX_NO_UPDATE_CHECK: '1'
+      APINEX_NO_SESSION_SAVE: '1'
+    steps:
+      # v4 supports both Node versions and all three hosted runner platforms.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # No dependencies or lockfile: npm ci is neither needed nor supported.
+      # npm test includes the offline pack/install/installed-bin smoke test.
+      - name: Run tests and offline package smoke test
+        run: npm test

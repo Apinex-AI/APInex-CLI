@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import test, { after } from 'node:test'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { availableSubscriptionPlans, findSubscriptionPlan, formatCompactCap, formatPlanQuota, formatSubscriptionPlanTag, main } from '../src/index.mjs'
+import { guardOfflineTest, isolateEnvironment, projectRoot, temporaryDirectory, testEnvironment } from './helpers.mjs'
+
+isolateEnvironment({ after })
+guardOfflineTest({ after }, { allowSubprocesses: true })
+const { availableSubscriptionPlans, findSubscriptionPlan, formatCompactCap, formatPlanQuota, formatSubscriptionPlanTag, main } = await import('../src/index.mjs')
 
 const plans = [
   { key: 'day10', label: '10 days', listPriceCents: 500, finalPriceCents: 500 },
@@ -13,6 +19,12 @@ const plans = [
 ]
 const standard = { key: 'day30_standard', label: '30 days', listPriceCents: 2000, finalPriceCents: 2000 }
 const disabled = { ...standard, enabled: false }
+
+function writeTestAuth(env) {
+  const base = process.platform === 'win32' ? env.APPDATA : env.XDG_CONFIG_HOME
+  mkdirSync(join(base, 'apinex'), { recursive: true })
+  writeFileSync(join(base, 'apinex', 'auth.json'), JSON.stringify({ accessToken: 'test-token', expiresAt: Date.now() + 3600000 }))
+}
 
 test('selection uses unique live list prices and exact keys, not partial labels or discounts', () => {
   const reversed = [...plans].reverse()
@@ -49,53 +61,51 @@ test('featured and discount tags coexist, and existing subscriptions keep their 
   assert.equal(formatPlanQuota({ subscription: { label: 'Legacy $20', tokensUsed: 123456, tokenLimit: 2500000000 } }), 'Legacy $20 · 123 456/2.5B')
 })
 
-test('CLI resolves against billing options and never posts an ambiguous or missing choice', async () => {
-  const tmp = mkdtempSync(join(tmpdir(), 'apinex-cli-test-'))
-  const previousHome = process.env.XDG_CONFIG_HOME
-  const previousAppData = process.env.APPDATA
-  const originalFetch = globalThis.fetch
+test('CLI resolves against billing options and never posts an ambiguous or missing choice', async (t) => {
+  const { env } = isolateEnvironment(t)
+  guardOfflineTest(t)
+  writeTestAuth(env)
   const requests = []
-  try {
-    process.env.XDG_CONFIG_HOME = tmp
-    process.env.APPDATA = tmp
-    mkdirSync(join(tmp, 'apinex'))
-    writeFileSync(join(tmp, 'apinex', 'auth.json'), JSON.stringify({ accessToken: 'test-token', expiresAt: Date.now() + 3600000 }))
-    globalThis.fetch = async (url, options = {}) => {
-      requests.push({ url, options })
-      if (url.endsWith('/api/cli/billing/options')) {
-        return new Response(JSON.stringify({ subscriptions: { plans: [...plans, standard, disabled] } }))
-      }
-      if (url.endsWith('/api/cli/billing/subscription')) {
-        return new Response(JSON.stringify({ error: 'mock invoice refusal' }), { status: 400 })
-      }
-      throw new Error(`Unexpected request: ${url}`)
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    requests.push({ url, options })
+    if (url.endsWith('/api/cli/billing/options')) {
+      return new Response(JSON.stringify({ subscriptions: { plans: [...plans, standard, disabled] } }))
     }
-    await assert.rejects(main(['subscriptions']), /Specify a plan/)
-    assert.equal(requests.length, 0)
-    for (const choice of ['30 days', '24']) {
-      await assert.rejects(main(['subscriptions', choice]), /not found or ambiguous/)
+    if (url.endsWith('/api/cli/billing/subscription')) {
+      return new Response(JSON.stringify({ error: 'mock invoice refusal' }), { status: 400 })
     }
-    assert.equal(requests.filter((r) => r.url.endsWith('/subscription')).length, 0)
-    for (const [choice, key] of [['30', 'day30_ultra'], ['DAY30_MEGA', 'day30_mega'], ['10', 'day20'], ['20', 'day30_standard'], ['day30_standard', 'day30_standard']]) {
-      await assert.rejects(main(['subscriptions', choice]), /mock invoice refusal/)
-      const request = requests.at(-1)
-      assert.ok(request.url.endsWith('/api/cli/billing/subscription'))
-      assert.equal(JSON.parse(request.options.body).planKey, key)
-    }
-  } finally {
-    globalThis.fetch = originalFetch
-    if (previousHome === undefined) delete process.env.XDG_CONFIG_HOME
-    else process.env.XDG_CONFIG_HOME = previousHome
-    if (previousAppData === undefined) delete process.env.APPDATA
-    else process.env.APPDATA = previousAppData
-    rmSync(tmp, { recursive: true, force: true })
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  await assert.rejects(main(['subscriptions']), /Specify a plan/)
+  assert.equal(requests.length, 0)
+  for (const choice of ['30 days', '24']) {
+    await assert.rejects(main(['subscriptions', choice]), /not found or ambiguous/)
   }
+  assert.equal(requests.filter((r) => r.url.endsWith('/subscription')).length, 0)
+  for (const [choice, key] of [['30', 'day30_ultra'], ['DAY30_MEGA', 'day30_mega'], ['10', 'day20'], ['20', 'day30_standard'], ['day30_standard', 'day30_standard']]) {
+    await assert.rejects(main(['subscriptions', choice]), /mock invoice refusal/)
+    const request = requests.at(-1)
+    assert.ok(request.url.endsWith('/api/cli/billing/subscription'))
+    assert.equal(JSON.parse(request.options.body).planKey, key)
+  }
+  assert.ok(requests.every((r) => ['https://api.apinex.bond/api/cli/billing/options', 'https://api.apinex.bond/api/cli/billing/subscription'].includes(r.url)))
 })
 
-test('TUI shows the mega offer and does not pay for an invalid selection', { timeout: 10000 }, async () => {
-  const { spawn } = await import('node:child_process')
-  const { createServer } = await import('node:http')
-  const tmp = mkdtempSync(join(tmpdir(), 'apinex-tui-test-'))
+test('TUI shows the mega offer and does not pay for an invalid selection', { timeout: 15000 }, async (t) => {
+  let child
+  let closed
+  let server
+  t.after(async () => {
+    if (child) {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      await closed
+    }
+    if (server?.listening) {
+      server.closeAllConnections()
+      await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+    }
+  })
+  const tmp = temporaryDirectory(t, 'apinex-tui-test-')
   const seen = []
   const options = [...plans, standard, disabled].map((p) => ({
     ...p,
@@ -104,15 +114,13 @@ test('TUI shows the mega offer and does not pay for an invalid selection', { tim
     finalPriceUsd: p.finalPriceCents / 100,
     bonusTokens: 0,
   }))
-  const server = createServer((req, res) => {
+  server = createServer((req, res) => {
     seen.push(req.url)
     res.setHeader('Content-Type', 'application/json')
     if (req.url === '/api/cli/account') {
       res.end(JSON.stringify({ account: { user: { email: 'test@example.com' }, balanceUsd: 0 } }))
     } else if (req.url === '/api/public/models') {
       res.end(JSON.stringify({ models: [] }))
-    } else if (req.url === '/api/cli/version') {
-      res.end(JSON.stringify({ version: '1.0.3' }))
     } else if (req.url === '/api/cli/billing/options') {
       res.end(JSON.stringify({ subscriptions: { plans: options, activeOffer: { label: '20% off' } } }))
     } else {
@@ -120,42 +128,66 @@ test('TUI shows the mega offer and does not pay for an invalid selection', { tim
       res.end(JSON.stringify({ error: 'Unexpected request' }))
     }
   })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  let child
-  try {
-    mkdirSync(join(tmp, 'apinex'))
-    writeFileSync(join(tmp, 'apinex', 'auth.json'), JSON.stringify({ accessToken: 'test-token', expiresAt: Date.now() + 3600000 }))
-    const code = `import { main } from './src/index.mjs'; Object.defineProperty(process.stdin, 'isTTY', { value: true }); process.stdin.setRawMode = () => {}; Object.defineProperty(process.stdout, 'isTTY', { value: true }); process.stdout.columns = 100; process.stdout.rows = 24; await main([])`
-    child = spawn(process.execPath, ['--input-type=module', '-e', code], {
-      cwd: new URL('..', import.meta.url),
-      env: { ...process.env, XDG_CONFIG_HOME: tmp, APPDATA: tmp, APINEX_API_URL: `http://127.0.0.1:${server.address().port}` },
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
-    let output = ''
-    child.stdout.setEncoding('utf8')
-    child.stdout.on('data', (data) => { output += data })
-    const wait = async (predicate) => {
-      for (let i = 0; i < 200; i += 1) {
-        if (predicate()) return
-        if (child.exitCode !== null) throw new Error(`TUI exited early: ${child.exitCode}`)
-        await new Promise((resolve) => setTimeout(resolve, 20))
+
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const fixtureConfig = join(tmp, 'fixture-config')
+  const env = testEnvironment(tmp, { APINEX_API_URL: origin, APINEX_TEST_CONFIG_DIR: fixtureConfig })
+  mkdirSync(fixtureConfig, { recursive: true })
+  writeFileSync(join(fixtureConfig, 'auth.json'), JSON.stringify({ accessToken: 'test-token', expiresAt: Date.now() + 3600000 }))
+  writeFileSync(join(fixtureConfig, 'config.json'), JSON.stringify({ defaultModel: 'test/model' }))
+  const code = `
+    import { offlineGuards } from ${JSON.stringify(new URL('./helpers.mjs', import.meta.url).href)};
+    const guards = offlineGuards({
+      allowedOrigin: ${JSON.stringify(origin)},
+      onViolation: (operation) => process.stderr.write('Offline test blocked: ' + operation + '\\n'),
+    });
+    setInterval(() => {
+      if (guards.violations.length) throw new Error(guards.violations.join('; '));
+    }, 20).unref();
+    const { main } = await import('./src/index.mjs');
+    Object.defineProperty(process.stdin, 'isTTY', { value: true });
+    process.stdin.setRawMode = () => {};
+    Object.defineProperty(process.stdout, 'isTTY', { value: true });
+    process.stdout.columns = 100;
+    process.stdout.rows = 24;
+    await main([]);
+  `
+  child = spawn(process.execPath, ['--input-type=module', '-e', code], {
+    cwd: projectRoot,
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  let spawnError
+  child.on('error', (error) => { spawnError = error })
+  closed = new Promise((resolve) => child.once('close', resolve))
+  let output = ''
+  let stderr = ''
+  child.stdout.setEncoding('utf8')
+  child.stderr.setEncoding('utf8')
+  child.stdout.on('data', (data) => { output += data })
+  child.stderr.on('data', (data) => { stderr += data })
+  const wait = async (predicate) => {
+    for (let i = 0; i < 400; i += 1) {
+      if (spawnError) throw spawnError
+      if (stderr.includes('Offline test blocked')) throw new Error(stderr)
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`TUI exited early: ${child.exitCode ?? child.signalCode}\n${stderr}\n${output}`)
       }
-      throw new Error('Timed out waiting for TUI output')
+      if (predicate()) return
+      await new Promise((resolve) => setTimeout(resolve, 20))
     }
-    await wait(() => output.includes('/help'))
-    child.stdin.write('/subscriptions 30 days\r')
-    await wait(() => output.includes('Plan not found or ambiguous'))
-    assert.match(output.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, ""), /20B tokens · 200 RPM/)
-    assert.match(output, /key: day30_mega/)
-    assert.match(output, /key: day30_standard/)
-    assert.match(output, /\[Best Value\] \[20% off\]/)
-    assert.equal(seen.filter((url) => url === '/api/cli/billing/subscription').length, 0)
-  } finally {
-    if (child && child.exitCode === null) {
-      child.kill('SIGKILL')
-      await new Promise((resolve) => child.once('exit', resolve))
-    }
-    await new Promise((resolve) => server.close(resolve))
-    rmSync(tmp, { recursive: true, force: true })
+    throw new Error(`Timed out waiting for TUI output\n${stderr}\n${output}`)
   }
+  await wait(() => output.includes('/help'))
+  child.stdin.write('/subscriptions 30 days\r')
+  await wait(() => output.includes('Plan not found or ambiguous'))
+  assert.match(output.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, ''), /20B tokens · 200 RPM/)
+  assert.match(output, /key: day30_mega/)
+  assert.match(output, /key: day30_standard/)
+  assert.match(output, /\[Best Value\] \[20% off\]/)
+  assert.equal(seen.filter((url) => url === '/api/cli/billing/subscription').length, 0)
+  assert.ok(seen.every((url) => ['/api/cli/account', '/api/public/models', '/api/cli/billing/options'].includes(url)), JSON.stringify(seen))
+  assert.doesNotMatch(stderr, /Offline test blocked/)
 })

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title description">
+  <title id="title">APInex CLI — AI coding agent for your terminal</title>
+  <desc id="description">Dark teal APInex social card with the NEX pixel mascot and a minimal terminal UI illustration. This is artwork, not a recorded run or a test result.</desc>
+  <rect width="1280" height="640" fill="#071b20"/>
+  <rect x="0" y="0" width="1280" height="8" fill="#35dbc0"/>
+  <rect x="960" y="48" width="240" height="240" fill="#0b292e"/>
+  <rect x="1040" y="48" width="160" height="160" fill="#10343a"/>
+  <rect x="1120" y="48" width="80" height="80" fill="#164047"/>
+  <rect x="40" y="528" width="64" height="64" fill="#0e3035"/>
+  <rect x="104" y="560" width="32" height="32" fill="#164047"/>
+
+  <g transform="translate(72 72)">
+    <rect x="0" y="0" width="48" height="48" rx="10" fill="#12373c"/>
+    <path d="M12 14h6v6h6v6h6V14h6v22h-6v-6h-6v-6h-6v12h-6z" fill="#46e0c5"/>
+  </g>
+  <text x="138" y="104" font-family="sans-serif" font-size="23" font-weight="700" letter-spacing="3" fill="#9dd9d2">APINEX</text>
+  <text x="72" y="204" font-family="sans-serif" font-size="68" font-weight="700" letter-spacing="-2" fill="#effbf7">APInex CLI</text>
+  <text x="76" y="250" font-family="sans-serif" font-size="28" fill="#b9d8d5">AI coding agent for your terminal</text>
+  <text x="76" y="305" font-family="sans-serif" font-size="20" fill="#7faeaa">Inspect code. Make focused edits. Review the diff.</text>
+
+  <rect x="76" y="355" width="828" height="190" rx="14" fill="#0b2429" stroke="#225057" stroke-width="2"/>
+  <path d="M90 355h800a14 14 0 0 1 14 14v28H76v-28a14 14 0 0 1 14-14z" fill="#13343a"/>
+  <circle cx="100" cy="376" r="5" fill="#42716f"/>
+  <circle cx="118" cy="376" r="5" fill="#42716f"/>
+  <circle cx="136" cy="376" r="5" fill="#35dbc0"/>
+  <text x="163" y="382" font-family="monospace" font-size="14" fill="#a0c6c1">apinex / workspace</text>
+  <text x="100" y="434" font-family="monospace" font-size="19" fill="#50e4c9">&gt; Inspect this repo. Explain the test command.</text>
+  <text x="100" y="468" font-family="monospace" font-size="17" fill="#a0c6c1">read_file  ·  find_files  ·  grep_search</text>
+  <text x="100" y="515" font-family="monospace" font-size="16" fill="#effbf7">&gt;</text>
+  <rect x="124" y="500" width="10" height="19" fill="#35dbc0"/>
+  <text x="706" y="522" font-family="sans-serif" font-size="14" letter-spacing="1" fill="#7faeaa">UI ILLUSTRATION</text>
+
+  <g transform="translate(952 310)" shape-rendering="crispEdges">
+    <rect x="64" y="0" width="16" height="16" fill="#46e0c5"/>
+    <rect x="48" y="16" width="48" height="16" fill="#46e0c5"/>
+    <rect x="64" y="32" width="16" height="16" fill="#46e0c5"/>
+    <rect x="48" y="64" width="96" height="16" fill="#46e0c5"/>
+    <rect x="32" y="80" width="128" height="16" fill="#46e0c5"/>
+    <rect x="16" y="96" width="160" height="96" fill="#46e0c5"/>
+    <rect x="0" y="128" width="16" height="48" fill="#249d8d"/>
+    <rect x="176" y="128" width="16" height="48" fill="#249d8d"/>
+    <rect x="32" y="192" width="128" height="16" fill="#249d8d"/>
+    <rect x="32" y="208" width="32" height="16" fill="#46e0c5"/>
+    <rect x="128" y="208" width="32" height="16" fill="#46e0c5"/>
+    <rect x="48" y="112" width="32" height="48" fill="#082027"/>
+    <rect x="112" y="112" width="32" height="48" fill="#082027"/>
+    <rect x="48" y="112" width="16" height="16" fill="#effbf7"/>
+    <rect x="112" y="112" width="16" height="16" fill="#effbf7"/>
+    <rect x="80" y="176" width="32" height="16" fill="#082027"/>
+  </g>
+  <text x="1048" y="575" text-anchor="middle" font-family="monospace" font-size="16" letter-spacing="5" fill="#7faeaa">NEX</text>
+  <text x="76" y="601" font-family="sans-serif" font-size="19" fill="#91bab5">apinex.bond</text>
+  <text x="1200" y="601" text-anchor="end" font-family="monospace" font-size="16" fill="#7faeaa">npm install -g apinex-cli</text>
+</svg>

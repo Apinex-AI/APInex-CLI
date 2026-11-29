@@ -1,0 +1,71 @@
+name: Bug report
+description: Report a reproducible problem with APInex CLI.
+title: '[Bug]: '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security vulnerabilities in a public issue. Email [info@apinex.bond](mailto:info@apinex.bond) privately instead.
+        Redact access/refresh tokens, API keys, auth.json contents, OAuth URLs/codes, and personal data from all logs and screenshots.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and terminal
+      description: Include the OS version, architecture, terminal, and shell.
+      placeholder: Windows 11 x64, Windows Terminal, PowerShell 7
+    validations:
+      required: true
+  - type: input
+    id: cli-version
+    attributes:
+      label: APInex CLI version
+      description: Paste the output of apinex --version.
+    validations:
+      required: true
+  - type: input
+    id: node-npm-version
+    attributes:
+      label: Node.js and npm versions
+      description: Paste the output of node --version and npm --version.
+    validations:
+      required: true
+  - type: input
+    id: installation
+    attributes:
+      label: Installation method
+      placeholder: npm install -g apinex-cli
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest reproducible sequence of commands. Use placeholders for secrets.
+      placeholder: |
+        1. Run ...
+        2. Enter ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and redacted logs
+      description: Include relevant errors or screenshots, with all tokens and personal data removed.
+    validations:
+      required: true
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Privacy and security
+      options:
+        - label: I removed tokens, API keys, auth.json contents, OAuth links/codes, and personal data.
+          required: true
+        - label: This is not a security vulnerability; vulnerabilities must be reported privately by email.
+          required: true

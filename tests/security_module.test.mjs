@@ -1,17 +1,20 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { writeFileSync, unlinkSync, mkdirSync, rmdirSync, symlinkSync, chmodSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import {
+import { writeFileSync, mkdirSync, symlinkSync, chmodSync, lstatSync } from 'node:fs'
+import { guardOfflineTest, isolateEnvironment, temporaryDirectory } from './helpers.mjs'
+
+isolateEnvironment({ after })
+guardOfflineTest({ after })
+const {
   stripAnsi,
   sanitizeTerminalOutput,
-  resolveSafePath,
+  resolveSafePath: resolveSecurityPath,
   isSensitiveFile,
   isCommandSafe,
   verifyNativeBinary,
   sanitizeAppleScriptParam,
-} from '../src/security.mjs'
+} = await import('../src/security.mjs')
 
 test('Defensive Security Module (src/security.mjs)', async (t) => {
   await t.test('1. stripAnsi comprehensively strips ANSI codes', () => {
@@ -74,14 +77,24 @@ test('Defensive Security Module (src/security.mjs)', async (t) => {
     assert.equal(sanitizeTerminalOutput('\x1b[6n\x1b]52;c;payload\x07Safe Output'), 'Safe Output')
   })
 
-  await t.test('3. resolveSafePath canonicalizes and blocks escapes, .git internals, and ADS', () => {
+  await t.test('3. resolveSafePath canonicalizes and blocks escapes, .git internals, and ADS', (t) => {
+    const fixtures = temporaryDirectory(t)
+    const workspace = join(fixtures, 'workspace')
+    const outsideTarget = join(fixtures, 'outside')
+    mkdirSync(workspace)
+    mkdirSync(join(workspace, 'src'))
+    mkdirSync(outsideTarget)
+    writeFileSync(join(workspace, 'package.json'), '{}')
+    writeFileSync(join(outsideTarget, 'secret.txt'), 'fixture-only')
+    const resolveSafePath = (path, root = workspace) => resolveSecurityPath(path, root)
+
     // Normal resolution
     const resolvedPkg = resolveSafePath('package.json')
-    assert.ok(resolvedPkg.endsWith('package.json'))
+    assert.equal(resolvedPkg, join(workspace, 'package.json'))
 
     // Non-existing file with existing parent directory
     const resolvedNew = resolveSafePath('src/non_existing_file.mjs')
-    assert.ok(resolvedNew.endsWith('src/non_existing_file.mjs'))
+    assert.equal(resolvedNew, join(workspace, 'src', 'non_existing_file.mjs'))
 
     // Directory traversal escaping workspace root
     assert.throws(() => {
@@ -89,7 +102,7 @@ test('Defensive Security Module (src/security.mjs)', async (t) => {
     }, /escapes workspace root/)
 
     assert.throws(() => {
-      resolveSafePath('/etc/shadow')
+      resolveSafePath(join(outsideTarget, 'secret.txt'))
     }, /escapes workspace root/)
 
     // Null bytes rejection
@@ -124,21 +137,10 @@ test('Defensive Security Module (src/security.mjs)', async (t) => {
     }, /modifying \.git repository internals is forbidden/)
 
     // Symlink escape outside workspace root
-    const tmpRoot = join(tmpdir(), `sec_test_${Date.now()}`)
-    mkdirSync(tmpRoot, { recursive: true })
-    const outsideTarget = join(tmpdir(), `sec_outside_${Date.now()}`)
-    mkdirSync(outsideTarget, { recursive: true })
-    const symlinkPath = join(tmpRoot, 'symlink_outside')
-
-    try {
-      symlinkSync(outsideTarget, symlinkPath)
-      assert.throws(() => {
-        resolveSafePath('symlink_outside/evil.txt', tmpRoot)
-      }, /escapes workspace root/)
-    } finally {
-      try { unlinkSync(symlinkPath) } catch {}
-      try { rmdirSync(outsideTarget) } catch {}
-      try { rmdirSync(tmpRoot) } catch {}
+    const symlinkPath = join(workspace, 'symlink_outside')
+    symlinkSync(outsideTarget, symlinkPath, process.platform === 'win32' ? 'junction' : 'dir')
+    for (const path of ['symlink_outside/secret.txt', 'symlink_outside/evil.txt']) {
+      assert.throws(() => resolveSafePath(path), /escapes workspace root/)
     }
   })
 
@@ -242,7 +244,7 @@ test('Defensive Security Module (src/security.mjs)', async (t) => {
     assert.equal(isCommandSafe(undefined), false)
   })
 
-  await t.test('6. verifyNativeBinary validates files, architectures, and permissions', () => {
+  await t.test('6. verifyNativeBinary validates files, architectures, and permissions', (t) => {
     assert.equal(verifyNativeBinary(null), false)
     assert.equal(verifyNativeBinary(''), false)
     assert.equal(verifyNativeBinary('/non/existent/path/binary'), false)
@@ -251,25 +253,34 @@ test('Defensive Security Module (src/security.mjs)', async (t) => {
     assert.equal(verifyNativeBinary(process.cwd()), false)
 
     // Create temporary files to test regular file, symlink, and world-writable permissions
-    const tmpBin = join(tmpdir(), `test_bin_${Date.now()}`)
-    const tmpSymlink = join(tmpdir(), `test_sym_${Date.now()}`)
+    const fixtures = temporaryDirectory(t)
+    const tmpBin = join(fixtures, 'binary')
+    const tmpSymlink = join(fixtures, 'symlink')
     writeFileSync(tmpBin, '#!/bin/sh\necho test\n', { mode: 0o755 })
+    const expectedArch = process.platform !== 'darwin' || process.arch === 'arm64'
 
+    // Windows reports ordinary writable files with write bits for all users;
+    // chmod there only controls read-only status, not POSIX permissions.
+    if (process.platform === 'win32') {
+      assert.notEqual(lstatSync(tmpBin).mode & 0o002, 0)
+      assert.equal(verifyNativeBinary(tmpBin), false)
+      chmodSync(tmpBin, 0o555)
+    }
     try {
-      // Regular file with 0755
-      const expectedArch = (process.platform === 'darwin' && process.arch !== 'arm64') ? false : true
+      assert.equal(lstatSync(tmpBin).mode & 0o002, 0)
       assert.equal(verifyNativeBinary(tmpBin), expectedArch)
-
-      // Symbolic link rejection
-      symlinkSync(tmpBin, tmpSymlink)
+      symlinkSync(tmpBin, tmpSymlink, 'file')
       assert.equal(verifyNativeBinary(tmpSymlink), false)
 
-      // World-writable permission rejection (0o777 has 0o002 bit set)
-      chmodSync(tmpBin, 0o777)
-      assert.equal(verifyNativeBinary(tmpBin), false)
+      if (process.platform !== 'win32') {
+        chmodSync(tmpBin, 0o777)
+        assert.notEqual(lstatSync(tmpBin).mode & 0o002, 0)
+        assert.equal(verifyNativeBinary(tmpBin), false)
+        chmodSync(tmpBin, 0o755)
+        assert.equal(verifyNativeBinary(tmpBin), expectedArch)
+      }
     } finally {
-      try { unlinkSync(tmpSymlink) } catch {}
-      try { unlinkSync(tmpBin) } catch {}
+      chmodSync(tmpBin, 0o755)
     }
   })
 
